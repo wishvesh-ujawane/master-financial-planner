@@ -75,6 +75,14 @@ h1 { font:600 clamp(26px,3vw,36px)/1.15 var(--app-font-serif); letter-spacing:-.
 .btn-danger {color:#a4433c}
 .icon-btn { width:34px;height:34px;border:0;border-radius:8px;display:grid;place-items:center;background:transparent;color:#7b8580; }
 .icon-btn:hover {background:#ecebe1;color:#274339}
+.report-menu {position:relative}
+.report-btn {padding:8px 13px}
+.report-btn:disabled {opacity:.7;cursor:progress}
+.report-menu-list {position:absolute;right:0;top:calc(100% + 7px);z-index:30;min-width:240px;background:#fffdf6;border:1px solid var(--border);border-radius:11px;padding:6px;box-shadow:0 12px 30px #243e3322}
+.report-menu-list button {display:flex;gap:11px;align-items:flex-start;width:100%;border:0;background:transparent;border-radius:8px;padding:9px 10px;text-align:left;color:#29483c;cursor:pointer}
+.report-menu-list button:hover {background:#eff2e8}
+.report-menu-list b {display:block;font-size:12px;font-weight:600}
+.report-menu-list small {display:block;font-size:10.5px;color:#7b877e;margin-top:2px}
 .cards {display:grid;gap:15px}
 .stats-grid {grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
 .card {border:1px solid #e5e1d4;background:#faf8f0;border-radius:14px;padding:19px;box-shadow:0 4px 16px rgba(38,58,46,.025);}

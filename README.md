@@ -49,6 +49,7 @@ Highlights:
 - Inline tooltips on every input explaining what the field means and what value to enter.
 - Goal maths that inflate today's target and account for an annual SIP step‑up.
 - Schema‑validated JSON import/export for portable backups.
+- **Download report** (top bar) — one‑click 1–2 page summary of net worth, cash flow, investments, goals and assumptions as a formatted PDF or a Markdown (`.md`) file, generated entirely in the browser.
 - Entirely client‑side — works offline, no account required.
 
 ---

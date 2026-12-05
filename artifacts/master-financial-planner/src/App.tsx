@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
-import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, CalendarDays, Check, ChevronRight, CircleHelp, Coins, Download, DownloadCloud, FileUp, Flag, House, Landmark, Leaf, LockKeyhole, LogIn, LogOut, Menu, Pencil, Plus, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Sparkles, Target, Trash2, TrendingUp, UploadCloud, User, Wallet, X } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, CalendarDays, Check, ChevronRight, CircleHelp, Coins, Download, DownloadCloud, FileText, FileUp, Flag, House, Landmark, Leaf, LockKeyhole, LogIn, LogOut, Menu, Pencil, Plus, RotateCcw, Search, ShieldCheck, SlidersHorizontal, Sparkles, Target, Trash2, TrendingUp, UploadCloud, User, Wallet, X } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { blankPlan, compact, currency, effectiveReturns, effectiveReturnForYears, emptyPlan, loadPlan, normalizePlan, requiredSipAllocation, savePlan, type Goal, type Holding, type LineItem, type PlanData } from '@/lib/planner-store';
+import { blankPlan, compact, currency, effectiveReturns, emptyPlan, loadPlan, normalizePlan, requiredSipAllocation, savePlan, type Goal, type Holding, type LineItem, type PlanData } from '@/lib/planner-store';
+import { assetClassFor, assetRows, goalProjection, goalReturn, goalType, isLiquidAssetGroup, isLiquidCategory, uniqueHoldings } from '@/lib/plan-metrics';
+import { downloadMarkdownReport, downloadPdfReport } from '@/lib/report';
 import { backupToDrive, getBackupMeta, restoreFromDrive } from '@/lib/drive-backup';
 import { loadVault, saveVault, type VaultData } from '@/lib/vault-store';
 import { VaultPage } from '@/components/vault-page';
@@ -183,7 +185,7 @@ function App() {
       <div className="sidebar-bottom">{auth.user&&<Link href="/settings" className="nav-link" style={{marginBottom:8}}><span className="nav-icon">{auth.user.picture?<img src={auth.user.picture} alt="" width={18} height={18} style={{borderRadius:'50%'}} referrerPolicy="no-referrer"/>:<User size={16}/>}</span>{auth.user.name?.split(' ')[0]||'Account'}</Link>}<div className="privacy-note"><strong><LockKeyhole size={14}/>Private by default</strong>{auth.user?'Your plan lives on this device and backs up automatically to your private Google Drive.':'Your plan lives on this device. Nothing is sent to a server.'}</div></div>
     </aside>
     <div className="shell-main">
-      <header className="topbar"><div className="crumb"><button className="menu-btn" aria-label="Open menu" onClick={()=>setMenuOpen(true)}><Menu size={20}/></button><Link href="/" style={{color:'inherit',textDecoration:'none',cursor:'pointer'}}>Home</Link>{location!=='/'&&<><ChevronRight size={13}/><b>{NAV.find(x=>x.href===location)?.label|| (location==='/settings'?'Privacy & backup':location==='/vault'?'Private vault':'Page not found')}</b></>}</div><div className="top-actions">{auth.user&&<span className={`pill ${backupStatus==='error'?'pill-warning':''}`} title={restoring?'Restoring your latest Google Drive backup':backupStatus==='error'?'Could not back up to Google Drive — open Privacy & backup to retry':'Your changes back up automatically to your private Google Drive'}><i className="privacy-dot"/>{restoring?'Restoring…':backupStatus==='saving'?'Backing up…':backupStatus==='error'?'Drive backup failed':backupStatus==='saved'?'Backed up to Drive':'Drive backup on'}</span>}<span className={`pill ${storageMessage?'pill-warning':''}`} title={storageMessage||'Your changes are stored in this browser'}><i className="privacy-dot"/>{storageMessage?'Storage needs attention':'Saved on this device'}</span><Link href="/settings" className="icon-btn" aria-label="Privacy settings"><LockKeyhole size={16}/></Link></div></header>
+      <header className="topbar"><div className="crumb"><button className="menu-btn" aria-label="Open menu" onClick={()=>setMenuOpen(true)}><Menu size={20}/></button><Link href="/" style={{color:'inherit',textDecoration:'none',cursor:'pointer'}}>Home</Link>{location!=='/'&&<><ChevronRight size={13}/><b>{NAV.find(x=>x.href===location)?.label|| (location==='/settings'?'Privacy & backup':location==='/vault'?'Private vault':'Page not found')}</b></>}</div><div className="top-actions">{auth.user&&<span className={`pill ${backupStatus==='error'?'pill-warning':''}`} title={restoring?'Restoring your latest Google Drive backup':backupStatus==='error'?'Could not back up to Google Drive — open Privacy & backup to retry':'Your changes back up automatically to your private Google Drive'}><i className="privacy-dot"/>{restoring?'Restoring…':backupStatus==='saving'?'Backing up…':backupStatus==='error'?'Drive backup failed':backupStatus==='saved'?'Backed up to Drive':'Drive backup on'}</span>}<ReportMenu plan={plan} userName={auth.user?.name||''} notify={notify}/><span className={`pill ${storageMessage?'pill-warning':''}`} title={storageMessage||'Your changes are stored in this browser'}><i className="privacy-dot"/>{storageMessage?'Storage needs attention':'Saved on this device'}</span><Link href="/settings" className="icon-btn" aria-label="Privacy settings"><LockKeyhole size={16}/></Link></div></header>
       <main className="main-content">
         <Switch>
           <Route path="/" component={()=> <Dashboard plan={plan} userName={auth.user?.name?.split(' ')[0]||''} onAdd={()=>setModal({kind:'holding'})}/>}/>
@@ -225,6 +227,31 @@ function AuthGate({auth}:{auth:AuthState}) {
     {error&&<p style={{color:'#93463c',fontSize:12,marginTop:13}}>{error}</p>}
   </div></div>;
 }
+function ReportMenu({plan,userName,notify}:{plan:PlanData;userName:string;notify:(s:string)=>void}) {
+  const [open,setOpen]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const ref=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    const onDown=(e:MouseEvent)=>{if(!ref.current?.contains(e.target as Node))setOpen(false);};
+    const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(false);};
+    document.addEventListener('mousedown',onDown);document.addEventListener('keydown',onKey);
+    return()=>{document.removeEventListener('mousedown',onDown);document.removeEventListener('keydown',onKey);};
+  },[open]);
+  const run=async(format:'pdf'|'md')=>{
+    setOpen(false);setBusy(true);
+    try{ if(format==='pdf')await downloadPdfReport(plan,userName); else downloadMarkdownReport(plan,userName); notify('Your report is downloading'); }
+    catch{ notify('Could not create the report. Please try again.'); }
+    finally{ setBusy(false); }
+  };
+  return <div className="report-menu" ref={ref}>
+    <button className="btn btn-primary report-btn" onClick={()=>setOpen(o=>!o)} disabled={busy} aria-haspopup="menu" aria-expanded={open} aria-label="Download report" title="Download a 1–2 page summary of your finances"><Download size={15}/><span>{busy?'Preparing…':'Download report'}</span></button>
+    {open&&<div className="report-menu-list" role="menu">
+      <button role="menuitem" onClick={()=>run('pdf')}><FileText size={16}/><div><b>PDF report</b><small>Formatted, print-ready summary</small></div></button>
+      <button role="menuitem" onClick={()=>run('md')}><FileText size={16}/><div><b>Markdown (.md)</b><small>Plain text with tables</small></div></button>
+    </div>}
+  </div>;
+}
 function Heading({eyebrow,title,subtitle,action}:{eyebrow:string;title:string;subtitle:string;action?:ReactNode}) {
   return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p className="page-subtitle">{subtitle}</p></div>{action}</div>;
 }
@@ -238,50 +265,6 @@ function Stat({label,value,foot,icon:Icon}:{label:string;value:string;foot:strin
   return <div className="card"><div className="stat-label">{label}<span className="stat-icon"><Icon size={16}/></span></div><div className="stat-value">{value}</div><div className="stat-foot">{foot}</div></div>;
 }
 const MIX_COLORS = ['#4f7f62','#dfa077','#84aaba','#c8b66c','#bc8391','#718e89','#9b826c'];
-function assetClassFor(category:string) {
-  const value=category.toLowerCase();
-  if(value.includes('miscellaneous')||value.includes('ulip'))return 'Miscellaneous';
-  if(value.includes('debt')||value.includes('deposit')||value.includes('cash')||value.includes('government')||value.includes('fixed'))return 'Debt';
-  if(value.includes('domestic stocks')||value.includes('domestic equity')||value.includes('mutual fund')||value.includes('etf · domestic')||value==='smallcase')return 'Domestic Equity';
-  if(value.includes('us equity')||value.includes('international equity'))return 'US Equity';
-  if(value.includes('real estate')||value.includes('reit'))return 'Real Estate/REITs';
-  if(value.includes('gold')||value.includes('jewell')||value==='sgb')return 'Gold (SGB/ETF)';
-  if(value.includes('crypto'))return 'Crypto';
-  return 'Other';
-}
-function isLiquidCategory(category:string) {
-  const value=category.toLowerCase();
-  return !(value==='real estate'||value.includes('government investments')||value.includes('gold · sgb')||value.includes('gold · jewellery')||value.includes('ulip'));
-}
-function isLiquidAssetGroup(group:string,name='') {
-  const value=`${group} ${name}`.toLowerCase();
-  return !/(home|house|property|real estate|jewell|sgb|sovereign gold bond|ulip|insurance|epf|ppf|vpf|vehicle|car|bike|two.wheeler|scooter|motorcycle)/.test(value);
-}
-function uniqueHoldings(plan:PlanData) {
-  return plan.holdings.filter(holding=>!plan.assets.some(asset=>asset.name.trim().toLowerCase()===holding.name.trim().toLowerCase()));
-}
-function assetRows(plan:PlanData) {
-  return [
-    ...plan.assets.map(item=>({name:item.name,group:item.group,value:item.amount})),
-    ...uniqueHoldings(plan).map(item=>({name:item.name,group:item.category,value:item.value})),
-  ];
-}
-function goalType(years:number) { return years<3?'Short term':years<=6?'Medium term':'Long term'; }
-function goalReturn(assumptions:PlanData['assumptions'],years:number) {
-  return effectiveReturnForYears(assumptions,years);
-}
-function goalProjection(goal:Goal,annualReturn:number) {
-  const future=goal.target*Math.pow(1+goal.inflation/100,goal.years);
-  const months=Math.max(0,Math.floor(goal.years*12));
-  const monthlyRate=Math.pow(1+annualReturn/100,1/12)-1;
-  const currentAtGoal=goal.current*Math.pow(1+annualReturn/100,goal.years);
-  const needed=Math.max(0,future-currentAtGoal);
-  let factor=0;
-  for(let month=0;month<months;month++) {
-    factor+=Math.pow(1+goal.stepUp/100,Math.floor(month/12))*Math.pow(1+monthlyRate,months-month-1);
-  }
-  return {future,months,annualReturn,currentAtGoal,needed,monthly:months?needed/(factor||1):0};
-}
 function MixDonut({title,data,mode}:{title:string;data:{name:string;value:number}[];mode:'money'|'percent'}) {
   const active=data.filter(item=>item.value>0);
   const total=active.reduce((sum,item)=>sum+item.value,0);
