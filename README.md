@@ -3,8 +3,8 @@
 A privacy‑first personal finance planning application. It helps you map your
 net worth, cash flow, investments and life goals — then projects what it takes
 to reach those goals using inflation, SIP step‑up and per‑asset‑class return
-assumptions. All of your data stays in your browser; nothing is transmitted to a
-server.
+assumptions. All of your data stays in your browser unless you back it up to
+Google Drive or choose to sync it to PLOS.
 
 The repository is a **pnpm monorepo** that also ships a typed API stack
 (OpenAPI → Orval → Express + Drizzle) that the planner can be wired into.
@@ -200,6 +200,7 @@ Run from the repository root.
 | `pnpm --filter @workspace/master-financial-planner run dev` | Start the planner dev server (needs `PORT`, `BASE_PATH`). |
 | `pnpm --filter @workspace/master-financial-planner run build` | Production build of the planner. |
 | `pnpm --filter @workspace/master-financial-planner run serve` | Preview the built planner. |
+| `pnpm --filter @workspace/master-financial-planner test` | Run the planner's unit tests (Node's built-in test runner). |
 | `pnpm --filter @workspace/api-server run dev` | Build and run the API server (needs `PORT`, `DATABASE_URL`). |
 | `pnpm --filter @workspace/mockup-sandbox run dev` | Start the mockup sandbox. |
 | `pnpm --filter @workspace/api-spec run codegen` | Regenerate the API client and Zod schemas from the OpenAPI spec. |
@@ -239,10 +240,19 @@ This runs Orval and then typechecks the libraries, updating:
 ## Data, storage & privacy
 
 - The planner stores everything in the browser's `localStorage`
-  (key `goodmeasure-plan-v2`, with migration from a legacy key). No personal
-  finance data leaves the device.
+  (key `goodmeasure-plan-v2`, with migration from a legacy key). Personal
+  finance data leaves the device only when you choose to: a Google Drive backup,
+  or **Sync to PLOS**.
 - Use **Privacy & backup → Export JSON** to take a portable backup; **Choose
   file** validates the schema before replacing your current plan.
+- **Sync to PLOS** (optional, Privacy & backup): paste your PLOS address and an
+  access token created in PLOS → Settings → Connections (scope "Import planner",
+  allowed site = this planner's address). Pressing **Sync to PLOS** sends the plan
+  as a JSON backup to `POST <PLOS>/api/ext/v1/ingest/planner` (15 s timeout, one
+  retry on a network or server error). The address and token are kept in
+  `localStorage` (key `goodmeasure-plos-sync-v1`); the token is shown masked and is
+  removed with **Disconnect**. Logic and tests: `src/lib/plos-sync.ts`,
+  `pnpm --filter @workspace/master-financial-planner test`.
 - Clearing browser storage or switching browser profiles can hide or remove your
   notebook — export backups periodically.
 
