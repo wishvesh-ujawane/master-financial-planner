@@ -246,8 +246,8 @@ This runs Orval and then typechecks the libraries, updating:
 - Use **Privacy & backup → Export JSON** to take a portable backup; **Choose
   file** validates the schema before replacing your current plan.
 - **Sync to PLOS** (optional, Privacy & backup): paste your PLOS address and an
-  access token created in PLOS → Settings → Connections (scope "Import planner",
-  allowed site = this planner's address). Pressing **Sync to PLOS** sends the plan
+  access token created in PLOS → Settings → Connections (allowed site = this
+  planner's address). Pressing **Sync to PLOS** sends the plan
   as a JSON backup to `POST <PLOS>/api/ext/v1/ingest/planner` (15 s timeout, one
   retry on a network or server error). The address and token are kept in
   `localStorage` (key `goodmeasure-plos-sync-v1`); the token is shown masked and is
